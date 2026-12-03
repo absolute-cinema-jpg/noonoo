@@ -94,8 +94,10 @@ The panel at the bottom right sets what **Export** makes:
   first pass, then shares the bits out in a second, and tries again a little smaller if it still comes out
   over. Under the marks it shows the bitrate that size buys, and suggests a smaller picture if it would look
   blocky. Works with H.264, H.265, MP3, M4A and Opus. The other formats have a fixed quality.
-- **Save to** and **File name**: the name is filled in for you with the source's name, the timecode it covers
-  such as `[00.01.00.00-00.01.09.24]`, and what changed, such as `(720p, 25 MB)`.
+- **Save to** and **File name**: these start as the clip's own folder and name, so exporting saves over the
+  original. Type another name or pick another folder to keep the original and make a new file. An export in
+  a format with another file type (an MP4 exported as ProRes `.mov`) is always a new file, next to the
+  original and named like it. A part of a download trimmed here is named after the video.
 
 Exports run in **Monitor** like downloads, and the finished file appears in the Edit list.
 

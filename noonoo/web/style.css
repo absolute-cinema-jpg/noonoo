@@ -572,3 +572,4 @@ svg.blink .nn-eyes { animation: nn-blink .38s ease-in-out 1; }
 .quick-opts .fit-size input:disabled { color: #aca899; background-color: #f5f4ea; }
 .quick-opts #ex-name { grid-column: 2 / -1; justify-self: stretch; width: 100%; min-width: 0; }
 #page-search .action-bar { height: 122px; }
+#ex-name.replaces::placeholder { color: #9a5a00; }

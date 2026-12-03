@@ -414,7 +414,8 @@ class Job:
               "error", "added", "finished", "part", "parts", "vformat", "aformat", "folder",
               "raw_file", "used_login", "playlist", "tags", "fps", "filename",
               "clip_start", "clip_end", "fine_trim", "trim_start", "trim_end",
-              "clip_offset", "clip_fps", "clip_frames", "clip_len", "source", "edit_id", "height", "target_mb")
+              "clip_offset", "clip_fps", "clip_frames", "clip_len", "source", "edit_id", "height", "target_mb",
+              "replace")
 
     def __init__(self, **kw):
         self.id = uuid.uuid4().hex[:10]
@@ -459,13 +460,16 @@ class Job:
         self.clip_fps = ""
         self.clip_frames = 0
         self.clip_len = None
-        # An export from the Edit tab: made from a file already on the Mac (never moved or changed), with
-        # edit_id naming its measurements in the edit library. height (short side) and target_mb (a file
-        # size to fit into) apply to any converted video; 0 = keep the size / no target.
+        # An export from the Edit tab: made from a file already on the Mac, with edit_id naming its
+        # measurements in the edit library. height (short side) and target_mb (a file size to fit into)
+        # apply to any converted video; 0 = keep the size / no target. replace is the source's path when
+        # the export goes to the source's own folder under its own name: the finished file then takes the
+        # original's place. Otherwise the source is only read.
         self.source = ""
         self.edit_id = ""
         self.height = 0
         self.target_mb = 0
+        self.replace = ""
         for k, v in kw.items():
             if k in self.FIELDS:
                 setattr(self, k, v)
@@ -648,10 +652,18 @@ class Engine:
         opts = export_options(spec, s)
         start, end = _clean_range(start, end, length)
         stem = os.path.splitext(os.path.basename(src))[0]
+        # Saved over the original unless it's given another name or folder, or comes out as another kind of
+        # file (clip.mov exported as MP4); then it's a new file, named after the original unless a name was
+        # typed, and the original stays.
+        typed = _MEDIA_SUFFIX.sub("", str((spec or {}).get("filename") or "").strip())
+        ext = export_ext(opts)
+        replace = (os.path.realpath(folder) == os.path.dirname(os.path.realpath(src)) and typed in ("", stem)
+                   and (not ext or os.path.splitext(src)[1].lower() == "." + ext))
+        opts["filename"] = stem if replace or not opts["filename"] else opts["filename"]
         with self.lock:
             span = (end if end is not None else float(length or 0)) - (start or 0.0)
             j = Job(url="", site="Edit", source=src, edit_id=edit_id, duration=round(span, 3) or None, folder=folder,
-                    trim_start=start, trim_end=end, **opts)
+                    trim_start=start, trim_end=end, replace=os.path.realpath(src) if replace else "", **opts)
             if opts["kind"] == "video":
                 j.quality = "%dp" % j.height if j.height else ""
             j.title = j.filename or stem
@@ -1027,7 +1039,7 @@ class Engine:
                 return ("paused" if j._intent == "pause" else "cancelled"), ""
             return "error", "%s to %s failed: %s" % ("Export" if j.source else "Conversion", label, err)
         try:
-            final = _place(dst, j.folder, (name or os.path.splitext(os.path.basename(src))[0]) + "." + spec["ext"])
+            final = _put(j, dst, (name or os.path.splitext(os.path.basename(src))[0]) + "." + spec["ext"])
         except OSError as e:
             return "error", "Couldn't save into %s: %s" % (j.folder, e)
         if s["keep_original"] and not clip and not j.source:
@@ -1203,7 +1215,8 @@ class Engine:
         after = max(first + 1, min(len(pts), int(round(j.trim_end * fps))))
         t_in = pts[first] - t0
         t_out = (pts[after] if after < len(pts) else pts[-1] + 1 / fps) - t0
-        j._clip_label = _clip_label(pts[first], pts[after - 1], fps)   # frame times are times in the video
+        # frame times are times in the video. A part trimmed in the Edit tab is named like its video.
+        j._clip_label = "" if j.fine_trim else _clip_label(pts[first], pts[after - 1], fps)
         if j.kind == "audio":   # the sound under those frames only
             return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"] + j._clip_label)
         j.log.append("== Keeping frames %d to %d of the part (%d frames)" % (first, after - 1, after - first))
@@ -1211,7 +1224,7 @@ class Engine:
 
     def _cut_audio(self, j, s, info):
         t_in, t_out = j.trim_start, j.trim_end
-        j._clip_label = _clip_label(j.clip_offset + t_in, j.clip_offset + t_out)
+        j._clip_label = "" if j.fine_trim else _clip_label(j.clip_offset + t_in, j.clip_offset + t_out)
         return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"] + j._clip_label)
 
     def _encode_audio(self, j, s, src, t_in, t_out, name, seek=False):
@@ -1277,7 +1290,8 @@ class Engine:
 
     def _export(self, j, s):
         """An export from the Edit tab: the frames (or stretch of sound) picked, from a file already on the
-        Mac, in the format, size and frame rate chosen. The file itself is only read."""
+        Mac, in the format, size and frame rate chosen. The file is only read while exporting; the finished
+        export replaces it only if j.replace says so (see _put)."""
         from . import editor
         src = j.source
         if not os.path.isfile(src):
@@ -1403,7 +1417,7 @@ class Engine:
     def _deliver(self, j, src):
         """Move a finished file out of the job's workspace into its destination folder."""
         try:
-            final = _place(src, j.folder, os.path.basename(src))
+            final = _put(j, src, os.path.basename(src))
         except OSError as e:
             return "error", "Couldn't save into %s: %s" % (j.folder, e)
         j.filepath, j.raw_file = final, ""
@@ -1660,6 +1674,30 @@ def _place(src, folder, name):
     return final
 
 
+def _put(j, src, name):
+    """Where a finished file goes: over the Edit export's original (j.replace), or into j.folder."""
+    return _overwrite(src, j.replace, name) if j.replace else _place(src, j.folder, name)
+
+
+def _overwrite(src, original, name):
+    """Put src in original's place, in one step, so the original is never missing. Only a file of the same
+    kind replaces it: one that came out another kind (an "Original" sound export can't be told in advance)
+    is saved next to it as a new file, and the original stays."""
+    if os.path.splitext(name)[1].lower() != os.path.splitext(original)[1].lower():
+        return _place(src, os.path.dirname(original), name)
+    tmp = os.path.join(os.path.dirname(original), ".noonoo-%s%s" % (uuid.uuid4().hex[:8], os.path.splitext(name)[1]))
+    try:
+        shutil.move(src, tmp)       # may be a copy, from another drive; the swap below is instant
+        os.replace(tmp, original)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return original
+
+
 def _free_name(path):
     """path, or 'name (2).ext' etc. if something's already there."""
     stem, ext = os.path.splitext(path)
@@ -1762,6 +1800,13 @@ def export_name(stem, label, j):
         desc.append(VIDEO_FORMATS[j.vformat]["label"].split(" (")[0].replace("MP4 · ", "") if j.kind == "video"
                     else AUDIO_FORMATS.get(j.aformat, "audio"))
     return stem + label + (" (%s)" % ", ".join(desc) if desc else "")
+
+
+def export_ext(opts):
+    """The extension an export with these options gets, or "" when only the file can tell ("Original" sound)."""
+    if opts.get("kind") == "video":
+        return VIDEO_FORMATS.get(opts.get("vformat"), {}).get("ext", "")
+    return AUDIO_ENCODERS.get(opts.get("aformat"), ("",))[0]
 
 
 def export_options(spec, s):

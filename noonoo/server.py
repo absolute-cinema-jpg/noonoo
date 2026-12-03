@@ -211,6 +211,8 @@ def make_handler(app):
                                         "video_formats": {k: v["label"] for k, v in engine_mod.VIDEO_FORMATS.items()},
                                         "edit_formats": [k for k, v in engine_mod.VIDEO_FORMATS.items() if v.get("edit")],
                                         "audio_formats": engine_mod.AUDIO_FORMATS,
+                                        "export_exts": {**{"v:" + k: v["ext"] for k, v in engine_mod.VIDEO_FORMATS.items()},
+                                                        **{"a:" + k: v[0] for k, v in engine_mod.AUDIO_ENCODERS.items()}},
                                         "cookie_sites": {k: v[0] for k, v in settings_mod.COOKIE_SITES.items()},
                                         "home": str(Path.home())})
             if u.path == "/api/clip":   # the trim window's preview copy and sound picture
@@ -302,7 +304,9 @@ def make_handler(app):
                 info = editor_mod.load_info(sid, src) if src else None
                 if not info:
                     raise RuntimeError("Open this file in the Edit tab first, so NooNoo can measure it")
-                return {"id": app.engine.add_export(src, sid, info["len"], b.get("start"), b.get("end"), b.get("spec") or {}, folder["path"])}
+                jid = app.engine.add_export(src, sid, info["len"], b.get("start"), b.get("end"), b.get("spec") or {}, folder["path"])
+                j = app.engine.jobs.get(jid)
+                return {"id": jid, "replaces": bool(j and j.replace)}
             if path == "/api/choose-file":
                 return {"path": choose_file(b.get("start") or s["output_dir"])}
             if path == "/api/job/action":

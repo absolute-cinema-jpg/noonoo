@@ -1179,11 +1179,15 @@ async function refreshBin(force) {
   try { d = await api("/api/edit/list"); } catch { return; }
   ED.items = d.items;
   binView.setItems(ED.items);
-  if (ED.cur && !ED.items.some((i) => i.key === ED.cur.key)) {   // exported (a part), or taken off the list
+  const now = ED.cur && ED.items.find((i) => i.key === ED.cur.key);
+  if (ED.cur && !now) {   // exported (a part), or taken off the list
     const was = ED.cur;
     closeViewer();
     viewerMsg(was.from === "part" ? `<b>Exporting ${esc(was.name)}.</b><br>Monitor shows how it's going; the finished file appears in this list.`
       : "Pick a clip on the left.");
+  } else if (now && ED.cur.stamp && now.stamp && now.stamp !== ED.cur.stamp && ED.view && !ED.view.src.part) {
+    ED.cur = null;        // the file was saved over: open it again, as it is now
+    openClip(now);
   }
   updateEditButtons();
 }
@@ -1603,12 +1607,42 @@ function fillExport() {
     $("#ex-fit").checked = store.get("exportFit", false);
     $("#ex-mb").value = store.get("exportMB", "25");
   }
+  // A file exports into its own folder under its own name, which saves over it; another folder or name
+  // makes a new file. A part (not a file yet) goes to the last export folder used.
   const box = $("#ex-folder");
-  if (document.activeElement !== box && !box.classList.contains("bad")) {
+  const forKey = src ? (src.part ? "part:" + src.part.id : "file:" + src.sid) : "";
+  if (forKey !== ED.exportFor) {
+    ED.exportFor = forKey;
+    box.classList.remove("bad");
+    $("#ex-name").value = "";
+    box.value = (src && !src.part && src.path ? dirOf(src.path) : "") || store.get("exportFolder", "") || S.settings.output_dir;
+    showPathEnd(box);
+  } else if (document.activeElement !== box && !box.classList.contains("bad") && !box.value.trim()) {
     box.value = store.get("exportFolder", "") || S.settings.output_dir;
     showPathEnd(box);
   }
   syncExport();
+}
+const dirOf = (p) => p.replace(/\/[^/]*$/, "") || "/";
+// Will this export save over the file it's made from? Only in its own folder, under its own name, as the
+// same kind of file. (The engine decides; this is what the panel says.) "same" if it would, "other" if
+// only the kind of file keeps the original (the new extension then), else "".
+function replacesOriginal() {
+  const vw = ED.view;
+  if (!vw || vw.src.part || !vw.src.path) return "";
+  const folder = $("#ex-folder").value.trim().replace(/\/+$/, "") || "/";
+  const typed = $("#ex-name").value.trim().replace(/\.(mp4|m4v|mov|mkv|webm|avi|mxf|mp3|m4a|aac|opus|ogg|flac|wav|aiff?)$/i, "");
+  if (folder !== dirOf(vw.src.path) || (typed && typed !== vw.src.title)) return "";
+  const ext = (S.exportExts || {})[exportChoice().key], own = (vw.src.path.match(/\.([^./]+)$/) || [, ""])[1].toLowerCase();
+  return !ext || ext === own ? "same" : ext;
+}
+function updateReplaceHint() {
+  const vw = ED.view, rep = replacesOriginal() === "same";
+  $("#ex-name").classList.toggle("replaces", rep);
+  $("#ex-name").title = rep ? "Exporting saves over the original. Type another name, or pick another folder, to keep it."
+    : "What to call the export. NooNoo adds the file extension.";
+  $("#ed-export").title = !vw ? "Export the frames between In and Out (Enter)" : vw.src.part ? "Cut the part at In and Out, in the format chosen (Enter)"
+    : rep ? "Export the frames from In to Out over the original file (Enter)" : "Export the frames from In to Out as a new file (Enter)";
 }
 function syncExport() {
   const c = exportChoice(), vw = ED.view;
@@ -1623,20 +1657,6 @@ function syncExport() {
     : "Only H.264, H.265, MP3, M4A and Opus can be made to fit a size. The others have a fixed quality.";
   updateEstimate();
 }
-function autoName() {
-  const vw = ED.view, c = exportChoice();
-  if (!vw || vw.src.part) return "";
-  const stem = vw.src.title, m = vw.marks();
-  const label = m.whole ? "" : vw.label();
-  const desc = [];
-  const h = +$("#ex-height").value, fps = $("#ex-fps").value;
-  if (h && c.kind === "video" && !c.vformat.startsWith("dnxhd")) desc.push(h + "p");
-  if (fps !== "source" && c.kind === "video") desc.push(fps + " fps");
-  const mb = fitMB();
-  if (mb) desc.push(mb + " MB");
-  if (!desc.length && !label) desc.push(c.kind === "video" ? S.videoFormats[c.vformat].split(" (")[0].replace("MP4 · ", "") : (AUDIO_F.find((a) => a[0] === c.aformat) || [, "audio"])[1].replace("WAV 48k/24-bit (Avid)", "WAV 48k/24-bit"));
-  return stem + label + (desc.length ? ` (${desc.join(", ")})` : "");
-}
 function fitMB() {
   if ($("#ex-fit").disabled || !$("#ex-fit").checked) return 0;
   const v = parseFloat(String($("#ex-mb").value).replace(",", "."));
@@ -1645,7 +1665,10 @@ function fitMB() {
 // With a size to fit: how much picture that buys, and whether it'll look good
 function updateEstimate() {
   const vw0 = ED.view;
-  $("#ex-name").placeholder = vw0 ? (vw0.src.part ? "Automatic: the title and timecode" : autoName()) : "";
+  const rep = vw0 ? replacesOriginal() : "";
+  $("#ex-name").placeholder = vw0 ? (vw0.src.part ? "Automatic: the video's title"
+    : vw0.src.title + (rep === "same" ? " — replaces the original" : rep ? ` — a new .${rep} file; the original stays` : "")) : "";
+  updateReplaceHint();
   const el = $("#ed-viewer .ed-est");
   if (!el || !ED.view) return;
   const vw = ED.view, c = exportChoice(), mb = fitMB(), sec = vw.seconds();
@@ -1680,6 +1703,7 @@ $("#ex-fps").addEventListener("change", (e) => { store.set("exportFps", e.target
 $("#ex-fit").addEventListener("change", (e) => { store.set("exportFit", e.target.checked); syncExport(); if (e.target.checked) $("#ex-mb").focus(); });
 $("#ex-mb").addEventListener("input", (e) => { store.set("exportMB", e.target.value); syncExport(); });
 $("#ex-mb").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); exportNow(); } });
+$("#ex-name").addEventListener("input", updateEstimate);
 $("#ex-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); exportNow(); } if (e.key === "Escape") { e.target.value = ""; e.target.blur(); } });
 async function commitExportFolder() {
   const box = $("#ex-folder"), typed = box.value.trim();
@@ -1688,10 +1712,12 @@ async function commitExportFolder() {
   if (r.error) { box.title = r.error; flash(r.error, 8000); return null; }
   box.value = r.path;
   box.title = "Exports go to " + r.path;
-  store.set("exportFolder", r.path === S.settings.output_dir ? "" : r.path);
+  if (!ED.view || ED.view.src.part) store.set("exportFolder", r.path === S.settings.output_dir ? "" : r.path);
+  updateEstimate();
   return r.path;
 }
 $("#ex-folder").addEventListener("change", () => commitExportFolder().catch((e) => flash(e.message)));
+$("#ex-folder").addEventListener("input", updateEstimate);
 $("#ex-folder").addEventListener("blur", (e) => showPathEnd(e.target));
 $("#ex-folder").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
 $("#ex-browse").addEventListener("click", async () => {
@@ -1715,14 +1741,17 @@ async function exportNow() {
                  fps: $("#ex-fps").value, target_mb: fitMB(), filename: $("#ex-name").value.trim() };
   const body = vw.src.part ? { job: vw.src.part.id, start: r.start, end: r.end, spec, folder }
     : { sid: vw.src.sid, start: m.whole ? null : r.start, end: m.whole ? null : r.end, spec, folder };
+  let res;
   try {
-    await api("/api/edit/export", body);
+    res = await api("/api/edit/export", body);
   } catch (e) {
     return msgbox("Export", esc(e.message), { icon: "warn32" });
   }
   const as = c.kind === "video" ? S.videoFormats[c.vformat] : (AUDIO_F.find((a) => a[0] === c.aformat) || [, "audio"])[1];
-  flash(`Exporting ${m.whole && !vw.src.part ? "all of " + vw.src.title : vw.label().trim()} as ${as}${spec.target_mb ? `, to fit ${spec.target_mb} MB` : ""} → ${shortPath(folder)}. Monitor shows how it's going.`, 8000);
+  const where = res && res.replaces ? `, over the original ${vw.src.title}` : ` → ${shortPath(folder)}`;
+  flash(`Exporting ${m.whole && !vw.src.part ? "all of " + vw.src.title : vw.label().trim()} as ${as}${spec.target_mb ? `, to fit ${spec.target_mb} MB` : ""}${where}. Monitor shows how it's going.`, 8000);
   $("#ex-name").value = "";
+  updateEstimate();
   poll();
   if (vw.src.part) refreshBin(true);
 }
@@ -1736,7 +1765,7 @@ function updateEditButtons() {
   $("#ed-playrange").disabled = !on;
   $("#ed-whole").disabled = !on;
   $("#ed-reveal").disabled = !(ED.cur && ED.cur.path && !ED.cur.missing);
-  $("#ed-export").title = ED.view && ED.view.src.part ? "Cut the part at In and Out, in the format chosen (Enter)" : "Export the frames from In to Out (Enter)";
+  updateReplaceHint();
 }
 
 // ================================================================= MONITOR
@@ -2065,6 +2094,7 @@ async function loadSettings() {
   S.settings = d.settings;
   S.defaults = d.defaults;
   S.videoFormats = d.video_formats;
+  S.exportExts = d.export_exts || {};
   S.editFormats = d.edit_formats;
   S.cookieSites = d.cookie_sites;
   S.home = d.home;

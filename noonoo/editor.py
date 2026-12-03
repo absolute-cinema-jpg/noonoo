@@ -151,13 +151,21 @@ class Library:
         info = load_info(sid, path) if os.path.isfile(path) else None
         prep = self.preps.get(sid, {})
         state = "ready" if info else prep.get("state", "new")
+        if state == "ready" and not info:      # measured, but the file has changed since (saved over)
+            state = "new"
+        try:
+            st = os.stat(path)
+            stamp = "%d:%d" % (st.st_size, st.st_mtime_ns)
+        except OSError:
+            stamp = ""
         kind = ("video" if info.get("fps") else "audio") if info else \
             ((j.get("kind") or "video") if j else ("audio" if re.search(r"\.(mp3|m4a|aac|opus|ogg|oga|flac|wav|aiff?|caf|wma)$", path, re.I) else "video"))
         return {"key": "file:" + sid, "sid": sid, "from": origin, "path": path, "kind": kind,
                 "name": os.path.splitext(os.path.basename(path))[0], "job": j["id"] if j else "",
                 "thumbnail": (j.get("thumbnail") or "") if j else "", "added": (j.get("finished") if j else None),
                 "duration": info.get("len") if info else _job_length(j),
-                "state": state, "progress": prep.get("progress", 0), "error": prep.get("error", "")}
+                "state": state, "progress": prep.get("progress", 0), "error": prep.get("error", ""),
+                "stamp": stamp}
 
     def add(self, path):
         path = os.path.realpath(os.path.expanduser(str(path or "").strip()))
