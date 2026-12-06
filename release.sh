@@ -94,7 +94,8 @@ if [ -z "$NOTES" ]; then
     git log --format='- %s' ${PREVIOUS:+"$PREVIOUS"..}HEAD | grep -v '^- Release [0-9]' || echo "- Fixes and improvements"
     echo
     echo "Already using NooNoo? It will offer this update itself (or use NooNoo › Check for Updates)."
-    echo "New here? Download the Apple Silicon or Intel zip below and drag NooNoo.app into Applications."
+    echo "New here? On a Mac, download the Apple Silicon or Intel zip below and drag NooNoo.app into Applications."
+    echo "On Windows, download the Windows zip (it appears a few minutes after the others), unzip it and run NooNoo.exe."
   } > "$NOTES"
 fi
 

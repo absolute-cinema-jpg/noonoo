@@ -1,8 +1,8 @@
 """NooNoo updates: finds a newer release on GitHub, downloads and verifies it, and swaps it in.
 
 The check is one anonymous request for a small JSON file. Nothing about the user is sent.
-Installing needs NooNoo.app (the app tells us where it lives via NOONOO_APP); in browser mode
-we can only point at the release page.
+Installing needs NooNoo.app (the app tells us where it lives via NOONOO_APP); in browser mode, and
+on Windows for now, we can only point at the release page.
 """
 import hashlib
 import json
@@ -60,7 +60,10 @@ def parse_version(v):
 
 
 def mac_flavour():
-    """Which build suits this Mac - by hardware, so an Intel copy running under Rosetta moves to native."""
+    """Which build suits this computer: Windows, or for a Mac by hardware, so an Intel copy running
+    under Rosetta moves to native."""
+    if os.name == "nt":
+        return "Windows"
     try:
         arm = subprocess.run(["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True).stdout.strip() == "1"
     except OSError:

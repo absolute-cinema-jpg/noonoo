@@ -17,6 +17,7 @@ import signal
 import subprocess
 import threading
 import struct
+import sys
 import time
 import unicodedata
 import urllib.request
@@ -379,6 +380,14 @@ def _item(e, parent):
 
 
 def _kill(proc, sig):
+    """Stop a tool and everything it started (yt-dlp runs ffmpeg). Windows has no process groups or
+    signals to send them, so there it ends the whole tree; yt-dlp still resumes from the part file."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return
     try:
         os.killpg(proc.pid, sig)
     except (ProcessLookupError, PermissionError, OSError):
@@ -989,9 +998,12 @@ class Engine:
                 kbps = max(1800, int(kbps * 0.6))
             venc = (["-r", j.fps_rate(), "-fps_mode", "cfr"] if j.fps_rate() else [])
             tag = ["-tag:v:0", "hvc1" if hevc else "avc1"]
-            hw = ["-c:v:0", "hevc_videotoolbox" if hevc else "h264_videotoolbox", "-b:v:0", "%dk" % kbps]
-            if not hevc:
-                hw += ["-profile:v:0", "high"]
+            if HW_ENCODER:
+                hw = ["-c:v:0", "hevc_videotoolbox" if hevc else "h264_videotoolbox", "-b:v:0", "%dk" % kbps]
+                if not hevc:
+                    hw += ["-profile:v:0", "high"]
+            else:   # no Mac media engine: x264 / x265, as the fallback below
+                hw = ["-c:v:0"] + (["libx265", "-crf", "22"] if hevc else ["libx264", "-crf", "18"]) + ["-preset", "fast"]
             ok_audio = audio and audio[0].get("codec_name") in ("aac", "mp3") and not clip   # a cut can't copy
             aenc = ["-c:a", "copy"] if ok_audio else ["-c:a", "aac", "-b:a", "256k"]
             if j.target_mb:
@@ -1022,7 +1034,7 @@ class Engine:
             rc, err = self._two_pass(j, build, venc, duration, label, verb, dst, target)
         else:
             rc, err = self._ffmpeg(j, build(venc), duration, label, verb=verb)
-            if rc != 0 and not j._intent and not spec.get("edit"):
+            if rc != 0 and not j._intent and not spec.get("edit") and HW_ENCODER:
                 # no hardware encoder (old Intel Mac, odd size): software x264 / x265 instead
                 j.log.append("== hardware encoder failed, retrying in software")
                 i = venc.index("-c:v:0")
@@ -1591,12 +1603,15 @@ def _friendly_error(line, s=None, url=""):
     return msg
 
 
-NOTIFY_VIA_APP = False   # set by `python -m noonoo --serve`: NooNoo.app shows them with its own icon
+NOTIFY_VIA_APP = False   # set by `python -m noonoo --serve`: NooNoo's window shows them with its own icon
+HW_ENCODER = sys.platform == "darwin"   # H.264 / H.265 on the Mac's media engine (VideoToolbox)
 
 
 def notify(title, text):
     if NOTIFY_VIA_APP:
         print("NOONOO_NOTIFY " + json.dumps({"title": title, "text": text[:200]}), flush=True)
+        return
+    if os.name == "nt":   # in a browser on Windows: the page shows how things went
         return
     script = 'display notification %s with title %s' % (json.dumps(text[:200]), json.dumps(title))
     try:

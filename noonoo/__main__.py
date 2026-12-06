@@ -1,7 +1,8 @@
 """Entry point.
 
     python3 -m noonoo            open NooNoo in your web browser
-    python3 -m noonoo --serve    engine only, for the NooNoo.app window (prints its URL, exits when stdin closes)
+    python3 -m noonoo --serve    engine only, for NooNoo's own window (NooNoo.app, or NooNoo.exe on Windows):
+                                 prints its URL, exits when stdin closes
 """
 import argparse
 import signal
@@ -22,6 +23,7 @@ def main():
     ap.add_argument("--no-setup", action="store_true", help="don't auto-download missing tools on launch")
     opts = ap.parse_args()
 
+    tools.quiet_children()
     tools.secure_data_dir()
     tools.prune_old_builds()   # before anything can be running an old copy
     app = App()

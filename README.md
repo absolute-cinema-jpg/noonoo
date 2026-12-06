@@ -24,6 +24,20 @@ The app is a small native window (Swift + WebKit). It runs NooNoo's Python engin
 built-in macOS `python3`, as a hidden helper. Prefer a browser? Run `python3 -m noonoo`. Engine
 errors are written to `~/Library/Logs/NooNoo.log`.
 
+### Windows
+Windows 10 or 11: download `NooNoo-<version>-Windows.zip` from the latest release, unzip it somewhere
+like Documents, and double-click **NooNoo.exe** in the NooNoo folder. Nothing else needs installing:
+the folder holds NooNoo, its own Python and the engine. The window uses Edge's WebView2, which comes
+with Windows 11. Windows SmartScreen may warn the first time, because NooNoo isn't signed with a paid
+certificate: click *More info*, then *Run anyway*. `Read me.txt` in the folder covers the rest.
+
+On Windows the tools and settings live in `%LOCALAPPDATA%\NooNoo` (engine errors in `NooNoo.log`
+there). yt-dlp is checked against its PGP-signed checksums, as on a Mac. Windows builds of deno and
+ffmpeg aren't signed the way the Mac ones are, so they're checked against the SHA-256 checksums their
+publishers release with them. Video is encoded with x264 / x265 rather than the Mac's media engine.
+For now NooNoo on Windows tells you about updates but doesn't install them: unzip the new version over
+the old folder.
+
 ## Using it
 
 - **Search tab**: paste one or more links (or press ⌘V anywhere) or type keywords. Playlists and
@@ -163,6 +177,12 @@ running as you can read a saved passphrase through macOS's `security` tool, just
 items. To go back to typing it: `security delete-generic-password -s "NooNoo update signing key"`. Release notes come from the commit messages since
 the last release; to write your own, pass a notes file: `./release.sh 1.0.3 notes.md`. The script refuses to run with uncommitted changes.
 
+The Windows zip is built on GitHub (the *Windows* workflow, `.github/workflows/windows.yml`): once the
+release is published, it runs the tests on Windows, builds NooNoo.exe, checks the engine starts with
+the bundled Python and that the tools install, and adds `NooNoo-<version>-Windows.zip` to the release.
+Every push to `main` builds it too, as a download on the workflow run. To build it on a Windows PC
+with the .NET SDK: `pwsh windows/build.ps1`.
+
 ### Extra yt-dlp arguments
 Options › Advanced accepts a fixed list of harmless options (`EXTRA_ARGS` in `noonoo/settings.py`).
 Options that can run programs, load code or read and write arbitrary files, like `--exec`, are refused.
@@ -180,10 +200,13 @@ pressing Retry a few minutes later usually works. Lending NooNoo your browser lo
 
 ```
 app/                NooNoo.app source: NooNoo.swift (window shell), Info.plist, icon.svg
+windows/            NooNoo.exe source (NooNoo/Program.cs: WinForms + WebView2 window shell), build.ps1,
+                    smoke_test.py, NooNoo.ico (make_icon.py makes it from build_app.sh's icon renders)
+.github/workflows/  windows.yml builds, tests and publishes the Windows zip
 build_app.sh        builds + installs NooNoo.app (--arch=arm64|x86_64|universal, --no-install, --zip)
 release.sh          publishes a new version (see "Publishing a new version")
 make_update_key.sh  creates the key that signs updates (run once)
-tests/              security tests: python3 tests/test_security.py
+tests/              tests: cd tests && python3 -m unittest discover -s . -p "test_*.py"
 noonoo/
   __main__.py         starts the engine (--serve for the app, or opens your browser)
   spotify.py          Spotify links -> matching YouTube uploads

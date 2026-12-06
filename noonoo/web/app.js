@@ -7,9 +7,31 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const params = new URLSearchParams(location.search);
-const SHELL = params.get("shell") || "browser";      // app (NooNoo.app window) | browser
+const SHELL = params.get("shell") || "browser";      // app (NooNoo's own window) | browser
 const AUTHOR = "Alex Stuart";
 const FRAME = params.get("frame") || "xp";           // xp | native
+const WIN = /Windows/.test(navigator.userAgent);     // NooNoo.exe, or a browser on Windows
+const COMPUTER = WIN ? "PC" : "Mac";
+// Shortcuts are written the Mac way; on Windows they read Ctrl+X, Ctrl+Shift+X...
+const keyLabel = (k) => WIN ? k.replace(/⇧⌘/g, "Ctrl+Shift+").replace(/⌘/g, "Ctrl+").replace(/⇧/g, "Shift+").replace(/⌫/g, "Backspace") : k;
+// Folder paths: / on a Mac; \ (or /) on Windows, where names also ignore upper and lower case
+const PATH_SEP = WIN ? "\\" : "/";
+function dirOf(p) {
+  const i = Math.max(p.lastIndexOf("/"), WIN ? p.lastIndexOf("\\") : -1);
+  if (i < 0) return p;
+  if (i === 0) return p[0];
+  const d = p.slice(0, i);
+  return WIN && /^[A-Za-z]:$/.test(d) ? d + "\\" : d;   // C:\clip.mp4 -> C:\
+}
+function samePath(a, b) {
+  const norm = (x) => {
+    x = x.trim();
+    if (!WIN) return x.replace(/\/+$/, "") || "/";
+    x = x.replace(/\//g, "\\").replace(/\\+$/, "");
+    return (/^[A-Za-z]:$/.test(x) ? x + "\\" : x).toLowerCase();
+  };
+  return norm(a) === norm(b);
+}
 
 async function api(path, body) {
   const opts = { headers: { "X-Token": window.TOKEN } };
@@ -354,7 +376,7 @@ const Menu = {
     const el = document.createElement("div");
     el.className = "dropdown";
     el.innerHTML = items.map((it, i) => it === "-" ? `<div class="sep"></div>` :
-      `<div class="mi ${it.disabled ? "disabled" : ""} ${it.checked ? "checked" : ""} ${it.radio ? "radio" : ""}" data-i="${i}">${esc(it.label)}${it.key ? `<span class="key">${esc(it.key)}</span>` : ""}</div>`).join("");
+      `<div class="mi ${it.disabled ? "disabled" : ""} ${it.checked ? "checked" : ""} ${it.radio ? "radio" : ""}" data-i="${i}">${esc(it.label)}${it.key ? `<span class="key">${esc(keyLabel(it.key))}</span>` : ""}</div>`).join("");
     $("#menus").appendChild(el);
     const r = el.getBoundingClientRect();
     el.style.left = Math.min(x, innerWidth - r.width - 4) + "px";
@@ -387,7 +409,7 @@ const MENUS = {
     { label: "Open Download Folder", key: "⌘O", run: () => api("/api/open", { what: "folder" }) },
     { label: "Options...", key: "⌘,", run: () => openOptions() },
     "-",
-    { label: "Exit", key: "⌘Q", run: () => winAction("close"), disabled: !NATIVE },
+    { label: "Exit", key: WIN ? "Alt+F4" : "⌘Q", run: () => winAction("close"), disabled: !NATIVE },
   ],
   view: () => [
     { label: "Filter Panel", checked: !document.body.classList.contains("no-filters"), run: () => { document.body.classList.toggle("no-filters"); $("#page-search .sidebar").classList.toggle("hidden"); } },
@@ -503,12 +525,13 @@ function cookiesHelp() {
 NooNoo can borrow your login from a browser you already use:
 <b>Tools › Options › Accounts</b> → pick that browser.
 
-• Chrome/Brave/Edge: macOS will ask for Keychain access — <a href="#" data-keychain>what that prompt means</a>.
+${WIN ? `• Firefox works best.
+• Chrome, Edge and Brave lock their logins away from other programs, so borrowing from them often doesn't work on Windows. Logging in to the site in Firefox and borrowing from that does.` : `• Chrome/Brave/Edge: macOS will ask for Keychain access — <a href="#" data-keychain>what that prompt means</a>.
 • Safari: give the terminal / NooNoo “Full Disk Access” in System Settings › Privacy.
-• Firefox works without prompts.
+• Firefox works without prompts.`}
 
 Only use this for content you're allowed to download.`, { icon: "info32" });
-  $$("#dialogs [data-keychain]").pop().onclick = (e) => { e.preventDefault(); keychainHelp(KEYCHAIN_NAMES[S.settings.cookies_browser] ? S.settings.cookies_browser : "chrome"); };
+  if (!WIN) $$("#dialogs [data-keychain]").pop().onclick = (e) => { e.preventDefault(); keychainHelp(KEYCHAIN_NAMES[S.settings.cookies_browser] ? S.settings.cookies_browser : "chrome"); };
 }
 // Chromium browsers lock their cookies with a key kept in the login Keychain under "<name> Safe Storage".
 const KEYCHAIN_NAMES = { chrome: "Chrome", brave: "Brave", edge: "Microsoft Edge", chromium: "Chromium", opera: "Opera", vivaldi: "Vivaldi" };
@@ -533,34 +556,25 @@ Which button?
 Changed your mind? Keychain Access › login › “${item}” › Access Control.`, { icon: "info32" });
 }
 function shortcutsHelp() {
-  msgbox("Keyboard Shortcuts", `⌘V            Paste link(s) and search
-⌘F / ⌘N       Focus search box / new search
-Enter          Download selected (audio with ⇧Enter)
-⌫ / Delete     Junk results · remove downloads
-⌘A             Select all
-⌘1 ⌘2 ⌘3       Search / Monitor / Edit
-⌘W             Close window (quits NooNoo)
-⇧⌘W            Close search tab
-⌘,             Options
-
-Edit tab
-Space          Play / pause
-J  K  L        Play backwards / stop / play forwards
-               (J or L again: 2×, 4×, 8×)
-K + J / K + L  One frame back / forward
-← →            One frame (⇧: 10 frames)
-I  O           Mark In / Mark Out (also E / R)
-Q  W           Go to In / Go to Out (also Home / End)
-G              Clear marks (whole clip)
-\\              Play In to Out
--  =           Zoom the timeline out / in
-Enter          Export`, { icon: "info32" });
+  const rows = [["⌘V", "Paste link(s) and search"], ["⌘F / ⌘N", "Focus search box / new search"],
+    ["Enter", "Download selected (audio with ⇧Enter)"], ["⌫ / Delete", "Junk results · remove downloads"],
+    ["⌘A", "Select all"], ["⌘1 ⌘2 ⌘3", "Search / Monitor / Edit"],
+    [WIN ? "Ctrl+W / Alt+F4" : "⌘W", "Close window (quits NooNoo)"], ["⇧⌘W", "Close search tab"], ["⌘,", "Options"],
+    "", "Edit tab", ["Space", "Play / pause"], ["J  K  L", "Play backwards / stop / play forwards"],
+    ["", "(J or L again: 2×, 4×, 8×)"], ["K + J / K + L", "One frame back / forward"],
+    ["← →", "One frame (⇧: 10 frames)"], ["I  O", "Mark In / Mark Out (also E / R)"],
+    ["Q  W", "Go to In / Go to Out (also Home / End)"], ["G", "Clear marks (whole clip)"],
+    ["\\", "Play In to Out"], ["-  =", "Zoom the timeline out / in"], ["Enter", "Export"]]
+    .map((r) => Array.isArray(r) ? [keyLabel(r[0]), keyLabel(r[1])] : r);
+  const w = Math.max(...rows.filter(Array.isArray).map((r) => r[0].length)) + 2;
+  msgbox("Keyboard Shortcuts", esc(rows.map((r) => Array.isArray(r) ? r[0].padEnd(w) + r[1] : r).join("\n")), { icon: "info32" });
 }
 
-// ---------------------------------------------------------------- NooNoo.app bridge
-// In the app, window chrome, folder pickers and the clipboard are handled natively (Swift);
-// dragging the title bar and the size grip are handled there too, so they track the cursor exactly.
-const NATIVE = SHELL === "app" && window.webkit?.messageHandlers?.noonoo;
+// ---------------------------------------------------------------- NooNoo.app / NooNoo.exe bridge
+// In the app, window chrome, folder pickers and the clipboard are handled natively (Swift on a Mac,
+// C# on Windows); dragging the title bar and the size grip are handled there too, so they track the
+// cursor exactly. A Mac app sees the mouse itself; on Windows the page says when a drag starts.
+const NATIVE = SHELL === "app" && (window.webkit?.messageHandlers?.noonoo || window.chrome?.webview);
 const nativeWait = {};
 let nativeSeq = 0;
 window.__nativeReply = (id, value) => { nativeWait[id]?.(value); delete nativeWait[id]; };
@@ -581,6 +595,14 @@ window.noonooMenu = (cmd) => ({ about, options: () => openOptions(), paste: past
   search: () => showPage("search"), monitor: () => showPage("monitor"), edit: () => showPage("edit") }[cmd] || (() => {}))();
 function winAction(action) { return native(action); }
 $$("[data-win]").forEach((b) => b.addEventListener("click", () => winAction(b.dataset.win)));
+if (NATIVE && WIN && FRAME === "xp") {
+  $("#titlebar").addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest(".tb-buttons")) return;
+    e.preventDefault();
+    native(e.detail === 2 ? "maximize" : "dragWindow");
+  });
+  $("#sizegrip").addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); native("dragGrip"); } });
+}
 async function pickFolder(start) {
   if (NATIVE) return native("chooseFolder", { start });
   return (await api("/api/choose-folder", { start })).path;
@@ -598,7 +620,7 @@ function showPage(p) {
     refreshBin(true);
     if (!ED.view) {
       $("#bin-wrap").focus();
-      if (!ED.cur) viewerMsg("<b>Pick a clip on the left to trim it or export it again.</b><br>Every finished download is here. Add File... brings in anything else from your Mac.");
+      if (!ED.cur) viewerMsg(`<b>Pick a clip on the left to trim it or export it again.</b><br>Every finished download is here. Add File... brings in anything else from your ${COMPUTER}.`);
     }
   }
 }
@@ -629,6 +651,7 @@ function vformatOptions(cur) {
     `<optgroup label="${esc(label)}">${Object.keys(S.videoFormats).filter(test).map(o).join("")}</optgroup>`).join("");
 }
 const shortPath = (p) => (p || "").replace(S.home, "~");
+const lastFolders = (p, n) => p.split(/[\\/]/).slice(-n).join(PATH_SEP);
 // Popularity: 0-4 stars from the view count (1K, 10K, 100K, 1M+); blank when the site doesn't say
 function stars(it) {
   if (it.views == null) return "";
@@ -1623,16 +1646,15 @@ function fillExport() {
   }
   syncExport();
 }
-const dirOf = (p) => p.replace(/\/[^/]*$/, "") || "/";
 // Will this export save over the file it's made from? Only in its own folder, under its own name, as the
 // same kind of file. (The engine decides; this is what the panel says.) "same" if it would, "other" if
 // only the kind of file keeps the original (the new extension then), else "".
 function replacesOriginal() {
   const vw = ED.view;
   if (!vw || vw.src.part || !vw.src.path) return "";
-  const folder = $("#ex-folder").value.trim().replace(/\/+$/, "") || "/";
+  const folder = $("#ex-folder").value.trim();
   const typed = $("#ex-name").value.trim().replace(/\.(mp4|m4v|mov|mkv|webm|avi|mxf|mp3|m4a|aac|opus|ogg|flac|wav|aiff?)$/i, "");
-  if (folder !== dirOf(vw.src.path) || (typed && typed !== vw.src.title)) return "";
+  if (!samePath(folder, dirOf(vw.src.path)) || (typed && typed !== vw.src.title)) return "";
   const ext = (S.exportExts || {})[exportChoice().key], own = (vw.src.path.match(/\.([^./]+)$/) || [, ""])[1].toLowerCase();
   return !ext || ext === own ? "same" : ext;
 }
@@ -1800,7 +1822,7 @@ const jobCols = [
   { key: "quality", label: "Quality", w: 66, render: (j) => esc(j.kind === "audio" ? "audio" : j.quality || "best"), sortVal: (j) => parseInt(j.quality) || 0 },
   { key: "vformat", label: "Format", w: 118, render: (j) => esc(formatLabel(j)) },
   { key: "fps", label: "FPS", w: 52, hidden: true, render: (j) => esc(j.fps && j.fps !== "source" && (j.kind === "video" || /^wav/.test(j.aformat)) ? j.fps : "") },
-  { key: "folder", label: "Saved In", w: 110, render: (j) => `<span title="${esc(j.folder)}">${esc(shortPath(j.folder).split("/").slice(-2).join("/"))}</span>` },
+  { key: "folder", label: "Saved In", w: 110, render: (j) => `<span title="${esc(j.folder)}">${esc(lastFolders(shortPath(j.folder), 2))}</span>` },
   { key: "site", label: "Source", w: 84 },
 ];
 
@@ -2026,6 +2048,7 @@ function showUpdate(u) {
       <div class="muted">You have ${esc(u.current || "an older version")}.${u.size ? " Download size " + fmt.size(u.size) + "." : ""}</div></div></div>
     <div class="up-label">What's new:</div><pre class="up-notes">${esc(u.notes || "No release notes.")}</pre>
     <div class="up-status muted">${u.can_install ? (active ? `${active} download${active === 1 ? "" : "s"} will pause while NooNoo restarts, then carry on.` : "NooNoo will restart to finish updating.")
+                                     : WIN ? "Download the new version from the release page, quit NooNoo and unzip it over this copy. Your downloads and settings stay."
                                      : "Updating needs the NooNoo app; in a browser, download it from the release page."}</div>
     <div class="xp-progress hidden"><i style="width:0%"></i><span class="pct"></span></div>`;
   const d = dialog({
@@ -2127,7 +2150,7 @@ const OPTION_PAGES = [
     { key: "video_quality", label: "Highest resolution", type: "select", options: VIDEO_Q,
       help: "NooNoo always takes the biggest picture available up to this size, then converts it to the format below if needed." },
     { key: "video_format", label: "Save video as", type: "vformat" },
-    { type: "html", html: `<div class="help"><b>MP4 · H.264</b> plays everywhere; 4K VP9/AV1 sources are converted on your Mac's media engine.<br>
+    { type: "html", html: `<div class="help"><b>MP4 · H.264</b> plays everywhere; 4K VP9/AV1 sources are converted ${WIN ? "on your PC" : "on your Mac's media engine"}.<br>
         <b>DNxHD LB / SQ / HQ</b> is Avid's HD codec: always 1920×1080 at a broadcast frame rate, using Avid's own bitrates
         (e.g. DNxHD 36 / 115 / 175 at 23.976). Smaller or larger pictures are scaled to fit, with black bars for vertical or square video.<br>
         <b>DNxHR LB / SQ / HQ</b> keeps the original size — use it for 4K or vertical projects.<br>
@@ -2166,7 +2189,7 @@ const OPTION_PAGES = [
     { key: "sponsorblock", label: "Cut sponsor segments out of YouTube videos (SponsorBlock)", type: "check" },
   ] },
   { id: "accounts", label: "Accounts", icon: "user16", fields: [
-    { key: "cookies_browser", label: "Borrow logins from", type: "select", options: [["", "Nobody — always logged out"], ["chrome", "Chrome"], ["safari", "Safari"], ["firefox", "Firefox"], ["brave", "Brave"], ["edge", "Edge"], ["chromium", "Chromium"], ["opera", "Opera"], ["vivaldi", "Vivaldi"]] },
+    { key: "cookies_browser", label: "Borrow logins from", type: "select", options: [["", "Nobody — always logged out"], ["chrome", "Chrome"], ...(WIN ? [] : [["safari", "Safari"]]), ["firefox", "Firefox"], ["brave", "Brave"], ["edge", "Edge"], ["chromium", "Chromium"], ["opera", "Opera"], ["vivaldi", "Vivaldi"]] },
     { key: "cookies_profile", label: "Browser profile", type: "text", placeholder: "default — or e.g. Profile 2",
       help: "Tip: make a separate browser profile signed into a spare account just for downloading, and name it here." },
     { key: "cookies_sites", label: "Only for these sites", type: "sites" },
@@ -2177,7 +2200,8 @@ const OPTION_PAGES = [
         <li>They're only offered to the sites ticked above, and each site only receives its own cookies.</li>
         <li>In “only when refused” mode every download is tried logged out first, so sites only learn who you are when they insist.</li>
         <li>Every download and search that used your login says so (Monitor › details, and a green note on search results).</li>
-        <li>Chrome, Brave, Edge and friends: macOS asks for your Keychain password in its own window. NooNoo never sees it. <a href="#" data-keychain>What that prompt means</a></li>
+        ${WIN ? `<li>On Windows, Firefox logins work best. Chrome, Edge and Brave lock theirs away from other programs, so borrowing them often doesn't work.</li>`
+          : `<li>Chrome, Brave, Edge and friends: macOS asks for your Keychain password in its own window. NooNoo never sees it. <a href="#" data-keychain>What that prompt means</a></li>`}
         <li>NooNoo has no accounts, analytics or telemetry. It only talks to the sites you download from, and to GitHub to check for updates (Options › Behaviour) and fetch the engine.</li>
       </ul></div>` },
   ] },
@@ -2382,6 +2406,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "f") { e.preventDefault(); showPage("search"); $("#q").focus(); $("#q").select(); }
   else if (k === "n") { e.preventDefault(); newSearch(); }
   else if (k === "w" && e.shiftKey) { e.preventDefault(); if (S.page === "search" && S.active) closeSearch(S.active.id); }
+  else if (WIN && NATIVE && e.ctrlKey && (k === "w" || k === "q")) { e.preventDefault(); winAction("close"); }
   else if (k === "o") { e.preventDefault(); api("/api/open", { what: "folder" }); }
 });
 document.addEventListener("paste", (e) => {

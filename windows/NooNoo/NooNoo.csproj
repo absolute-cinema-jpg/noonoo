@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NooNoo.exe: the Windows window around NooNoo's engine. .NET Framework 4.8 is part of Windows 10
+       and 11, and WebView2 (Edge) comes with Windows 11, so nothing else has to be installed.
+       Built by windows/build.ps1, which sets NooNooVersion from app/Info.plist. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>NooNoo</AssemblyName>
+    <RootNamespace>NooNoo</RootNamespace>
+    <ApplicationIcon>..\NooNoo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NooNooVersion Condition="'$(NooNooVersion)' == ''">0.0.0</NooNooVersion>
+    <Version>$(NooNooVersion)</Version>
+    <Product>NooNoo</Product>
+    <AssemblyTitle>NooNoo</AssemblyTitle>
+    <Company>Alex Stuart</Company>
+    <Copyright>© Alex Stuart</Copyright>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,58 @@
+# Builds and checks NooNoo for Windows on a Windows machine, and adds the Windows zip to each release
+# (release.sh publishes the Mac builds; this follows on with NooNoo-<version>-Windows.zip).
+name: Windows
+
+on:
+  push:
+    branches: [main, "windows/**"]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write   # only to add the zip to a release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Tests
+        working-directory: tests
+        run: python -m unittest discover -s . -p "test_*.py" -v
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build NooNoo for Windows
+        shell: pwsh
+        run: ./windows/build.ps1
+
+      - name: Engine starts with the bundled Python and serves its page
+        run: python windows/smoke_test.py build/windows/NooNoo
+
+      - name: yt-dlp, ffmpeg and deno download and pass their checks
+        working-directory: build/windows/NooNoo/engine
+        run: ../python/python.exe -m noonoo.tools
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NooNoo-Windows
+          path: build/NooNoo-*-Windows.zip
+          if-no-files-found: error
+
+      - name: Add the zip to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" (Get-Item build/NooNoo-*-Windows.zip).FullName --clobber --repo "${{ github.repository }}"

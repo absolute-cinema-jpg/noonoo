@@ -5,14 +5,16 @@ host or a GitHub release isn't enough on its own to get code running here:
 
     NooNoo updates    ECDSA signature, checked with the public key shipped in the app.
                       The private key never leaves the release machine.
-    deno, ffmpeg,     Apple Developer ID signature from the publisher's own team.
-    ffprobe
+    deno, ffmpeg,     macOS: Apple Developer ID signature from the publisher's own team.
+    ffprobe           Windows: SHA-256 from the checksums the publisher releases with the file.
+                      (Weaker: whoever could replace the download could replace those too.)
     yt-dlp            SHA-256 listed in the checksum file yt-dlp signs with its PGP key.
 
 All of these fail closed: if a check can't run, nothing is installed. macOS ships no PGP
 tool, so the small part of OpenPGP needed for yt-dlp's signature (v4, RSA) is implemented here.
 """
 import hashlib
+import re
 import subprocess
 from pathlib import Path
 
@@ -156,6 +158,21 @@ def verify_pgp(data, signature, n=None, e=None):
         raise VerificationError("the signature doesn't match the checksums")
 
 
+def verify_sha256(archive, filename, sums):
+    """Raises VerificationError unless `archive` has the SHA-256 the publisher lists for `filename`.
+    Takes "hash  name" lines (sha256sum) or a PowerShell Get-FileHash listing (deno's .sha256sum)."""
+    text = sums.decode("utf-8", "replace")
+    if "Hash" in text and "Algorithm" in text:     # one file's Get-FileHash output
+        hashes = re.findall(r"^\s*Hash\s*:\s*([0-9A-Fa-f]{64})\s*$", text, re.M)
+        if len(hashes) != 1:
+            raise VerificationError("%s has no published checksum" % filename)
+        want = hashes[0].lower()
+    else:
+        want = sha256_listed(sums, filename)
+    if sha256_file(archive) != want:
+        raise VerificationError("%s doesn't match its publisher's checksum" % filename)
+
+
 def sha256_listed(sums, filename):
     """The hash for `filename` in a signed checksum file. Exactly one entry must match."""
     found = []
@@ -164,7 +181,7 @@ def sha256_listed(sums, filename):
         if len(parts) == 2 and parts[1].lstrip("*") == filename:
             found.append(parts[0].lower())
     if len(found) != 1 or len(found[0]) != 64:
-        raise VerificationError("%s isn't listed in the signed checksums" % filename)
+        raise VerificationError("%s isn't listed in the checksums" % filename)
     return found[0]
 
 

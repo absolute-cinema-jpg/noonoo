@@ -18,6 +18,7 @@ from . import tools
 from . import updater as updater_mod
 
 WEB_DIR = Path(__file__).parent / "web"
+WINDOWS = os.name == "nt"
 TOKEN = secrets.token_urlsafe(24)
 # Remote images are search thumbnails; media is the trim window's preview, always served by us.
 # Scripts must be ours, so injected markup can't run code.
@@ -84,13 +85,16 @@ def clean_folder(raw):
         p = p[1:-1].strip()
     if p.lower().startswith("file://"):                    # a dragged or copied file URL
         p = unquote(urlparse(p).path)
+        if WINDOWS and re.match(r"^/[A-Za-z]:", p):          # file:///C:/Users -> C:/Users
+            p = p[1:]
     if re.search(r"[\x00-\x1f]", p):
         return {"error": "That doesn't look like a folder path."}
-    if not os.path.exists(os.path.expanduser(p)):
+    if not WINDOWS and not os.path.exists(os.path.expanduser(p)):
         p = re.sub(r"\\(.)", r"\1", p)                      # copied from Terminal: My\ Folder
     p = os.path.expanduser(p)
     if not os.path.isabs(p):
-        return {"error": "Enter the full path to the folder, such as ~/Movies or /Volumes/Drive/Media."}
+        return {"error": "Enter the full path to the folder, such as %s." % (
+            r"C:\Users\You\Videos or D:\Media" if WINDOWS else "~/Movies or /Volumes/Drive/Media")}
     p = os.path.normpath(p)
     if os.path.exists(p) and not os.path.isdir(p):
         return {"error": "That's a file, not a folder: %s" % p}
@@ -214,7 +218,7 @@ def make_handler(app):
                                         "export_exts": {**{"v:" + k: v["ext"] for k, v in engine_mod.VIDEO_FORMATS.items()},
                                                         **{"a:" + k: v[0] for k, v in engine_mod.AUDIO_ENCODERS.items()}},
                                         "cookie_sites": {k: v[0] for k, v in settings_mod.COOKIE_SITES.items()},
-                                        "home": str(Path.home())})
+                                        "home": str(Path.home()), "platform": "windows" if WINDOWS else "mac"})
             if u.path == "/api/clip":   # the trim window's preview copy and sound picture
                 jid = (q.get("id") or [""])[0]
                 what = (q.get("what") or [""])[0]
@@ -339,7 +343,7 @@ def make_handler(app):
             if what == "url":
                 if not re.match(r"^https?://", target):
                     raise RuntimeError("not a web link")
-                subprocess.Popen(["open", target])
+                _shell_open(target)
             elif what == "folder":
                 d = os.path.expanduser(target or s["output_dir"])
                 known = {os.path.realpath(x.folder) for x in app.engine.jobs.values() if x.folder}
@@ -347,22 +351,48 @@ def make_handler(app):
                 if target and (d.endswith((".app", ".app/")) or os.path.realpath(d) not in known):
                     raise RuntimeError("Not one of your download folders")
                 os.makedirs(d, exist_ok=True)
-                subprocess.Popen(["open", d])
+                _shell_open(d, folder=True)
             elif what in ("file", "reveal"):
                 downloaded = {os.path.realpath(f) for f in app.engine.known_files()}
                 downloaded |= {os.path.realpath(it["path"]) for it in app.library.items() if it.get("path")}
                 if os.path.realpath(target) not in downloaded or not os.path.exists(target):
                     raise RuntimeError("File not found (moved or deleted?)")
-                subprocess.Popen(["open", target] if what == "file" else ["open", "-R", target])
+                if what == "file":
+                    _shell_open(target)
+                else:
+                    _reveal(target)
             return {"ok": True}
 
     return Handler
+
+
+def _shell_open(target, folder=False):
+    """Open a web link, folder or file the way the system does (default browser, Finder / Explorer, the
+    file's app). Callers check target first: only web links, download folders and downloaded files."""
+    if WINDOWS:
+        if folder:   # always in Explorer: a folder is never run as a program
+            subprocess.Popen(["explorer", os.path.normpath(target)])
+        elif re.match(r"^https?://", target) or editor_mod.MEDIA_EXT.search(target):
+            os.startfile(target)   # noqa: S606  (checked by the caller)
+        else:   # Windows would run a .exe, .bat, .lnk... as a program: show it instead
+            _reveal(target)
+    else:
+        subprocess.Popen(["open", target])
+
+
+def _reveal(target):
+    if WINDOWS:
+        subprocess.Popen('explorer /select,"%s"' % os.path.normpath(target).replace('"', ""))
+    else:
+        subprocess.Popen(["open", "-R", target])
 
 
 def choose_folder(start):
     start = os.path.expanduser(start)
     while start and not os.path.isdir(start):
         start = os.path.dirname(start)
+    if WINDOWS:   # the NooNoo window has its own; in a browser there's the Save to box
+        return None
     script = ('POSIX path of (choose folder with prompt "Save downloads to:" default location (POSIX file %s))'
               % json.dumps(start or str(Path.home())))
     out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
@@ -373,6 +403,8 @@ def choose_file(start):
     start = os.path.expanduser(start)
     while start and not os.path.isdir(start):
         start = os.path.dirname(start)
+    if WINDOWS:
+        return None
     script = ('POSIX path of (choose file with prompt "Add to the Edit tab:" of type {"public.movie", "public.audio"} '
               'default location (POSIX file %s))' % json.dumps(start or str(Path.home())))
     out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)

@@ -12,3 +12,5 @@ if "noonoo.settings" in sys.modules:
                        "Add `import _isolate` above the noonoo import in that test file.")
 
 os.environ["HOME"] = tempfile.mkdtemp(prefix="noonoo-test-")
+os.environ["USERPROFILE"] = os.environ["HOME"]                       # Windows: Path.home()
+os.environ["LOCALAPPDATA"] = os.path.join(os.environ["HOME"], "AppData", "Local")   # Windows: NooNoo's data

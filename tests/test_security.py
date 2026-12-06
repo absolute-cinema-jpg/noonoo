@@ -39,6 +39,10 @@ def sign(private, target):
     return out
 
 
+MAC_ONLY = unittest.skipUnless(sys.platform == "darwin", "uses macOS's openssl, codesign and ditto")
+
+
+@MAC_ONLY
 class UpdateSignature(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -75,6 +79,7 @@ class UpdateSignature(unittest.TestCase):
             verify.verify_update(self.zip, sign(self.private, self.zip), self.dir / "missing.pem")
 
 
+@MAC_ONLY
 class UpdaterFlow(unittest.TestCase):
     """The real download path, against a fake feed: what a hijacked GitHub release looks like."""
 
@@ -351,6 +356,7 @@ class WebServer(unittest.TestCase):
 
 
 class DataFolder(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows keeps it private with the account's own AppData")
     def test_private(self):
         tools.secure_data_dir()
         self.assertEqual(tools.DATA_DIR.stat().st_mode & 0o777, 0o700)
