@@ -169,11 +169,11 @@ class YtDlpSignature(unittest.TestCase):
                 verify.verify_pgp(self.sums, self.sig[:size])
 
     def test_archive_must_match_signed_hash(self):
-        with tempfile.NamedTemporaryFile() as f:
-            f.write(b"not yt-dlp")
-            f.flush()
+        with tempfile.TemporaryDirectory() as tmp:   # Windows can't reopen a NamedTemporaryFile still open
+            archive = Path(tmp) / "yt-dlp_macos.zip"
+            archive.write_bytes(b"not yt-dlp")
             with self.assertRaises(verify.VerificationError):
-                verify.verify_ytdlp(f.name, "yt-dlp_macos.zip", self.sums, self.sig)
+                verify.verify_ytdlp(str(archive), "yt-dlp_macos.zip", self.sums, self.sig)
 
     def test_listing_needs_exactly_one_entry(self):
         hash_ = "a" * 64
