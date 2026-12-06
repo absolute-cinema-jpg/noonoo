@@ -12,7 +12,12 @@ from noonoo import tools
 
 
 class PruneOldBuilds(unittest.TestCase):
+    """The Mac's wrapper script (Windows keeps a pointer file instead: see test_windows.py)."""
+
     def setUp(self):
+        mac = mock.patch.object(tools, "WINDOWS", False)
+        mac.start()
+        self.addCleanup(mac.stop)
         tools.BIN_DIR.mkdir(parents=True, exist_ok=True)
         for d in ("yt-dlp-dist", "yt-dlp-dist-1", "yt-dlp-dist-2"):
             (tools.BIN_DIR / d).mkdir(exist_ok=True)

@@ -194,7 +194,7 @@ def make_handler(app):
                 if not self._authed(q):
                     return self._send(403, "Forbidden", "text/plain")
                 nonce = secrets.token_urlsafe(16)
-                html = (WEB_DIR / "index.html").read_text().replace("__TOKEN__", TOKEN).replace("__NONCE__", nonce)
+                html = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN).replace("__NONCE__", nonce)
                 return self._send(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": CSP % nonce})
             if u.path.startswith("/static/"):
                 f = (WEB_DIR / u.path[len("/static/"):]).resolve()

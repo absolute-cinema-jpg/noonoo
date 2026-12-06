@@ -297,7 +297,7 @@ class WebServer(unittest.TestCase):
     def test_page_has_no_inline_handlers(self):
         import re
         for name in ("index.html", "app.js"):
-            text = (ROOT / "noonoo" / "web" / name).read_text()
+            text = (ROOT / "noonoo" / "web" / name).read_text(encoding="utf-8")
             self.assertFalse(re.search(r"<[a-z][^>]*\son(?:error|load|click|change|input|submit)\s*=", text), name)
 
     def test_dangerous_setting_refused_over_the_api(self):

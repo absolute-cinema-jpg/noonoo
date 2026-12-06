@@ -209,7 +209,10 @@ def _install_windows(name, log, base=None):
         dl = Path(tmp) / "download"
         if name == "yt-dlp":
             _fetch_ytdlp(dl, tmp, base)
-            dist = BIN_DIR / ("yt-dlp-dist-%d" % (time.time() * 1000))
+            stamp = int(time.time() * 1000)
+            while (BIN_DIR / ("yt-dlp-dist-%d" % stamp)).exists():
+                stamp += 1
+            dist = BIN_DIR / ("yt-dlp-dist-%d" % stamp)
             staged = Path(tmp) / "dist"
             with zipfile.ZipFile(dl) as z:
                 z.extractall(staged)
