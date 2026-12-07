@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         content.title = info["title"] ?? "NooNoo"
         content.body = info["text"] ?? ""
         content.sound = .default
+        if let file = info["file"] { content.userInfo = ["file": file] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString,
                                                                      content: content, trigger: nil))
     }
@@ -57,9 +58,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         done([.banner, .list, .sound])
     }
 
-    // clicking one brings NooNoo forward on the Monitor tab
+    // clicking "Download complete" shows the file in Finder; any other (or one whose file has since
+    // been moved) brings NooNoo forward on the Monitor tab
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
+        if let file = response.notification.request.content.userInfo["file"] as? String,
+           FileManager.default.fileExists(atPath: file) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
+            done()
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         callMenu("monitor")
