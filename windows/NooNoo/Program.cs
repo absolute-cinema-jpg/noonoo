@@ -92,14 +92,27 @@ namespace NooNoo
         }
 
         // A window without a Windows frame still minimises from the taskbar and snaps with Win+arrows.
+        // WS_THICKFRAME is what lets the page's size grip resize it: Windows ignores a resize request for a
+        // window without one. The frame itself is never drawn (WndProc gives it no width).
         protected override CreateParams CreateParams
         {
             get
             {
                 var cp = base.CreateParams;
-                if (xpFrame) cp.Style |= Native.WS_MINIMIZEBOX | Native.WS_MAXIMIZEBOX | Native.WS_SYSMENU;
+                if (xpFrame) cp.Style |= Native.WS_MINIMIZEBOX | Native.WS_MAXIMIZEBOX | Native.WS_SYSMENU | Native.WS_THICKFRAME;
                 return cp;
             }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // The XP frame: the page draws all of it, so the whole window is page, with no Windows border around it.
+            if (xpFrame && m.Msg == Native.WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
         }
 
         // ---- engine ------------------------------------------------------------------
@@ -595,8 +608,8 @@ namespace NooNoo
 
     static class Native
     {
-        public const int WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000, WS_SYSMENU = 0x80000;
-        public const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2, HTBOTTOMRIGHT = 17;
+        public const int WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000, WS_SYSMENU = 0x80000, WS_THICKFRAME = 0x40000;
+        public const int WM_NCCALCSIZE = 0x83, WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2, HTBOTTOMRIGHT = 17;
         const int SW_RESTORE = 9;
 
         [DllImport("user32.dll")] public static extern bool ReleaseCapture();

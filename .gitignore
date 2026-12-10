@@ -5,3 +5,6 @@ build/
 __pycache__/
 *.pyc
 .DS_Store
+# the Windows app's compile output - made by windows/build.ps1 (dotnet publish)
+windows/NooNoo/bin/
+windows/NooNoo/obj/
