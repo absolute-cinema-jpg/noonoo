@@ -85,7 +85,11 @@ def path(name):
 
 def quiet_children():
     """Windows: NooNoo.exe runs the engine without a console, so every tool it started (yt-dlp, ffmpeg,
-    curl...) would open a console window of its own. Start them all with none."""
+    curl...) would open a console window of its own. Start them all with none.
+
+    They also get an empty stdin instead of the engine's own. The engine's stdin is the pipe NooNoo.exe
+    closes to stop it, and a thread is always waiting to read it; a tool handed that same pipe can freeze
+    as it starts (yt-dlp did: Search never finished)."""
     if not WINDOWS or getattr(subprocess.Popen, "_noonoo_quiet", False):
         return
     plain_init = subprocess.Popen.__init__
@@ -93,6 +97,8 @@ def quiet_children():
     def init(self, *args, **kwargs):
         if not kwargs.get("creationflags"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        if len(args) < 4 and kwargs.get("stdin") is None:   # Popen(args, bufsize, executable, stdin, ...)
+            kwargs["stdin"] = subprocess.DEVNULL
         plain_init(self, *args, **kwargs)
     subprocess.Popen.__init__ = init
     subprocess.Popen._noonoo_quiet = True

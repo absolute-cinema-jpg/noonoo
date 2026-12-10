@@ -157,5 +157,32 @@ class WindowsInstall(unittest.TestCase):
         self.assertTrue(second.is_file())
 
 
+class QuietChildren(unittest.TestCase):
+    """Tools start with no console window and an empty stdin, never the engine's own: NooNoo.exe's pipe,
+    which a thread is always reading, froze yt-dlp as it started."""
+
+    def setUp(self):
+        self.seen = []
+        seen = self.seen
+
+        class FakePopen:
+            def __init__(self, *args, **kwargs):
+                seen.append(kwargs)
+        for p in [mock.patch.object(tools, "WINDOWS", True), mock.patch.object(tools.subprocess, "Popen", FakePopen),
+                  mock.patch.object(tools.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True)]:
+            p.start()
+            self.addCleanup(p.stop)
+        tools.quiet_children()
+
+    def test_defaults(self):
+        tools.subprocess.Popen(["yt-dlp.exe", "--version"], stdout=tools.subprocess.PIPE)
+        self.assertEqual(self.seen[-1]["stdin"], tools.subprocess.DEVNULL)
+        self.assertEqual(self.seen[-1]["creationflags"], 0x08000000)
+
+    def test_a_chosen_stdin_is_kept(self):
+        tools.subprocess.Popen(["ffmpeg.exe"], stdin=tools.subprocess.PIPE)   # e.g. subprocess.run(input=...)
+        self.assertEqual(self.seen[-1]["stdin"], tools.subprocess.PIPE)
+
+
 if __name__ == "__main__":
     unittest.main()
