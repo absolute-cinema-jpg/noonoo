@@ -51,6 +51,7 @@ def main():
         pass
 
     app.engine.shutdown()
+    tools.stop_children()   # Windows: whatever else is still running (a tool update, a search)
     httpd.shutdown()
     return 0
 

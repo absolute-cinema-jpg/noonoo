@@ -166,10 +166,19 @@ class QuietChildren(unittest.TestCase):
         seen = self.seen
 
         class FakePopen:
+            pids = iter(range(100, 200))
+
             def __init__(self, *args, **kwargs):
                 seen.append(kwargs)
+                self.pid, self.returncode = next(FakePopen.pids), None
+
+            def poll(self):
+                return self.returncode
+        self.FakePopen = FakePopen
         for p in [mock.patch.object(tools, "WINDOWS", True), mock.patch.object(tools.subprocess, "Popen", FakePopen),
-                  mock.patch.object(tools.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True)]:
+                  mock.patch.object(tools.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True),
+                  mock.patch.object(tools, "_children", tools.weakref.WeakSet()),
+                  mock.patch.object(tools, "_closing", tools.threading.Event())]:
             p.start()
             self.addCleanup(p.stop)
         tools.quiet_children()
@@ -182,6 +191,18 @@ class QuietChildren(unittest.TestCase):
     def test_a_chosen_stdin_is_kept(self):
         tools.subprocess.Popen(["ffmpeg.exe"], stdin=tools.subprocess.PIPE)   # e.g. subprocess.run(input=...)
         self.assertEqual(self.seen[-1]["stdin"], tools.subprocess.PIPE)
+
+    def test_closing_stops_what_is_still_running(self):
+        """A tool update's download outlived the app: closing now ends it, and whatever it started."""
+        done = tools.subprocess.Popen(["yt-dlp.exe", "--version"])
+        done.returncode = 0
+        running = tools.subprocess.Popen(["curl.exe", "-o", "ffmpeg.zip"])
+        killed = []
+        with mock.patch.object(tools.subprocess, "run", lambda cmd, **kw: killed.append(cmd)):
+            tools.stop_children()
+        self.assertEqual(killed, [["taskkill", "/T", "/F", "/PID", str(running.pid)]])
+        with self.assertRaises(OSError):   # and nothing new starts while the engine exits
+            tools.subprocess.Popen(["curl.exe", "-o", "deno.zip"])
 
 
 if __name__ == "__main__":

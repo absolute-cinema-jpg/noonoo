@@ -12,7 +12,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+import weakref
 import zipfile
 from pathlib import Path
 
@@ -95,13 +97,38 @@ def quiet_children():
     plain_init = subprocess.Popen.__init__
 
     def init(self, *args, **kwargs):
+        if _closing.is_set() and not kwargs.pop("_while_closing", False):
+            raise OSError("NooNoo is closing")
+        kwargs.pop("_while_closing", None)
         if not kwargs.get("creationflags"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         if len(args) < 4 and kwargs.get("stdin") is None:   # Popen(args, bufsize, executable, stdin, ...)
             kwargs["stdin"] = subprocess.DEVNULL
         plain_init(self, *args, **kwargs)
+        _children.add(self)
     subprocess.Popen.__init__ = init
     subprocess.Popen._noonoo_quiet = True
+
+
+_children = weakref.WeakSet()    # Windows: every process the engine started (see quiet_children)
+_closing = threading.Event()
+
+
+def stop_children():
+    """Windows: as the engine shuts down, stop everything it started that's still running. Engine.shutdown
+    pauses the downloads first; this catches the rest (a tool update's download, a search, an update check),
+    which otherwise carried on without NooNoo and kept its folder in use. Nothing new starts after this.
+    (The app only ends the engine's whole tree itself if the engine takes too long to exit.)"""
+    if not getattr(subprocess.Popen, "_noonoo_quiet", False):
+        return
+    _closing.set()
+    for p in list(_children):
+        if p.poll() is None:
+            try:   # the tool and whatever it started, as engine._kill does
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=10,
+                               _while_closing=True)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
 
 
 def secure_data_dir():

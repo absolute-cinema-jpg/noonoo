@@ -64,7 +64,8 @@ uploads the zip as the `NooNoo-Windows` artifact, and adds it to each published 
   remembering the window position, the folder and file pickers, the clipboard, notifications and clicking
   them, single instance, links opening in the browser, Ctrl+W / Ctrl+Q, and the Edit tab saving over the
   original on Windows paths.
-- Known: closing the app leaves a tool download it started (curl) running, which also holds `engine\` open.
+- Closing stops everything the engine started: `Engine.shutdown` pauses downloads, then
+  `tools.stop_children` ends the rest (tool updates, searches, update checks) and lets nothing new start.
 - Clicking a Windows notification (a tray balloon) shows the finished file with `explorer /select`, or opens
   the Monitor tab when there's no file or it has gone, as on the Mac.
 - When the Windows app works, merge `windows/app` into `main`. The next release then gets a Windows zip
