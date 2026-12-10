@@ -57,19 +57,16 @@ uploads the zip as the `NooNoo-Windows` artifact, and adds it to each published 
 
 ## Where things stand (December 2026)
 
-- `windows/app` builds and passes CI (commit dbc53f3). A zip from that run went to the first tester.
-- **Nobody has seen the window yet.** CI only checks that the engine starts. Untested: the window
-  opening, the XP title bar (minimize, maximize, close, dragging, snapping), the size grip, maximizing to
-  the work area, remembering the window position, the folder and file pickers, the clipboard, tray
-  notifications, single instance (a second launch brings the first forward), links opening in the
-  browser, closing stopping the engine, Ctrl+W / Ctrl+Q, the first-run tool downloads, and the Edit tab
-  saving over the original on Windows paths.
-- **Merge `main` into `windows/app` first** (`git merge origin/main`; checked to merge cleanly). `main` has
-  1.0.8: parts downloaded from Search keep the video's name (no timecode added), the click-to-show-file
-  notification, and a new update signing key.
-- **Then on Windows:** clicking a notification should show the file. The engine now sends `file` in
-  `NOONOO_NOTIFY`; `Program.cs` shows a tray balloon whose click (`BalloonTipClicked`) opens the Monitor
-  tab. Make it run `explorer /select,"<file>"` when the file still exists.
+- `windows/app` has 1.0.8 from `main` merged in, and builds and passes CI. The first tester's zip (from
+  dbc53f3) froze in Search; that's fixed (tools' stdin).
+- Tried on a real Windows PC (10 December): the window opens, maximize and the size grip work, the
+  first-run tool downloads finish, and Search runs. Still untried: dragging and snapping by the title bar,
+  remembering the window position, the folder and file pickers, the clipboard, notifications and clicking
+  them, single instance, links opening in the browser, Ctrl+W / Ctrl+Q, and the Edit tab saving over the
+  original on Windows paths.
+- Known: closing the app leaves a tool download it started (curl) running, which also holds `engine\` open.
+- Clicking a Windows notification (a tray balloon) shows the finished file with `explorer /select`, or opens
+  the Monitor tab when there's no file or it has gone, as on the Mac.
 - When the Windows app works, merge `windows/app` into `main`. The next release then gets a Windows zip
   automatically.
 

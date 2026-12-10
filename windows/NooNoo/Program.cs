@@ -392,23 +392,47 @@ namespace NooNoo
 
         // ---- notifications ("Download complete") ----------------------------------------------
 
+        string notifiedFile;   // the finished download or export the shown notification is about, if any
+
         void Notify(string body)
         {
-            string title = "NooNoo", text = "";
+            string title = "NooNoo", text = "", file = null;
             try
             {
                 var info = json.Deserialize<Dictionary<string, object>>(body);
                 if (info.TryGetValue("title", out object t) && t is string ts) title = ts;
                 if (info.TryGetValue("text", out object x) && x is string xs) text = xs;
+                if (info.TryGetValue("file", out object f) && f is string fs) file = fs;
             }
             catch (Exception) { return; }
             if (tray == null)
             {
                 tray = new NotifyIcon { Icon = Icon, Text = "NooNoo", Visible = true };
-                tray.BalloonTipClicked += (s, e) => { ShowFromTray(); CallMenu("monitor"); };
+                tray.BalloonTipClicked += (s, e) => NotificationClicked();
                 tray.Click += (s, e) => ShowFromTray();
             }
+            notifiedFile = file;
             tray.ShowBalloonTip(5000, title, string.IsNullOrEmpty(text) ? " " : text, ToolTipIcon.None);
+        }
+
+        // "Download complete" shows the file in Explorer; any other notification, or one whose file has
+        // since been moved or deleted, opens the Monitor tab.
+        void NotificationClicked()
+        {
+            string file = notifiedFile;
+            if (!string.IsNullOrEmpty(file) && Path.IsPathRooted(file) && file.IndexOf('"') < 0 && File.Exists(file))
+            {
+                try
+                {
+                    // /select only highlights the file in its folder; it never opens or runs it
+                    Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + Path.GetFullPath(file) + "\"")
+                    { UseShellExecute = false });
+                    return;
+                }
+                catch (Exception) { }
+            }
+            ShowFromTray();
+            CallMenu("monitor");
         }
 
         void ShowFromTray()
