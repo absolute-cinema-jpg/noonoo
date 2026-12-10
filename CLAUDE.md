@@ -33,8 +33,11 @@ hand the move or resize to Windows).
 - Tools download on first run and are checked before use: yt-dlp (`yt-dlp_win.zip`, checked against
   yt-dlp's PGP-signed SHA2-256SUMS; a `yt-dlp.dir` pointer names the unpacked folder), Deno (its
   `.sha256sum`), FFmpeg + ffprobe (BtbN's `latest` release, `checksums.sha256`).
-- Processes stop with `taskkill /T /F`. Child processes get `CREATE_NO_WINDOW`. Encoding uses x264/x265
-  (VideoToolbox is Mac only).
+- Processes stop with `taskkill /T /F`. Child processes get `CREATE_NO_WINDOW` and an empty stdin (handed the
+  engine's own, which the app's pipe keeps a thread reading, yt-dlp froze as it started). yt-dlp runs with
+  `--encoding utf-8` (otherwise it writes cp1252). Encoding uses x264/x265 (VideoToolbox is Mac only).
+- Browser logins: Chrome, Edge and Brave lock theirs on Windows (app-bound encryption, `v20` cookies) and
+  yt-dlp can't read them, open or closed. Firefox works. `engine.LOCKED_ON_WINDOWS` makes the messages say so.
 - Opening things: media files and web links with `os.startfile`; anything else is shown with
   `explorer /select` (never run).
 

@@ -154,6 +154,35 @@ class Wording(unittest.TestCase):
         self.assertIn("usually clears", msg)
         self.assertNotIn("Update Download Engine", msg)
 
+    def test_site_not_ticked_says_so(self):
+        s = dict(engine.settings_mod.DEFAULTS, cookies_browser="firefox", cookies_sites="")
+        with mock.patch.object(engine.tools, "WINDOWS", False):
+            msg = engine._friendly_error(BOT, s, "https://www.youtube.com/watch?v=abc")
+        self.assertIn("Firefox is picked", msg)
+        self.assertIn("isn't ticked", msg)
+
+    def test_brave_on_windows_points_to_firefox(self):   # its logins are locked, so ticking the site can't help
+        s = dict(engine.settings_mod.DEFAULTS, cookies_browser="brave", cookies_sites="")
+        with mock.patch.object(engine.tools, "WINDOWS", True):
+            msg = engine._friendly_error(BOT, s, "https://www.youtube.com/watch?v=abc")
+        self.assertIn("Sign in to youtube.com in Firefox", msg)
+        self.assertNotIn("isn't ticked", msg)
+
+    def test_unreadable_browser_login(self):
+        s = dict(engine.settings_mod.DEFAULTS, cookies_browser="brave", cookies_sites="youtube")
+        url = "https://www.youtube.com/watch?v=abc"
+        locked = ("ERROR: Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  "
+                  "for more info")
+        dpapi = "ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info"
+        with mock.patch.object(engine.tools, "WINDOWS", True):
+            for line in (locked, dpapi):
+                msg = engine._friendly_error(line, s, url)
+                self.assertIn("couldn't borrow your login from Brave", msg)
+                self.assertIn("Firefox", msg)
+                self.assertNotIn("github.com", msg)
+        with mock.patch.object(engine.tools, "WINDOWS", False):   # on the Mac, an open browser can be closed
+            self.assertIn("close it and press Retry", engine._friendly_error(locked, s, url))
+
     def test_cannot_parse_drops_the_report_this_text(self):
         msg = engine._friendly_error(FB, dict(engine.settings_mod.DEFAULTS), "https://www.facebook.com/reel/1")
         self.assertNotIn("report this issue", msg)

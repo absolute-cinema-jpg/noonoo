@@ -2133,6 +2133,8 @@ function applySettings() {
   fillQuick();
 }
 
+// Chrome, Edge and Brave lock their logins on Windows so that only they can read them (see engine.LOCKED_ON_WINDOWS)
+const lockedOnWin = (name) => (WIN ? name + " — locked on Windows, can't be borrowed" : name);
 const OPTION_PAGES = [
   { id: "saving", label: "Saving", icon: "folder16", fields: [
     { key: "organize", label: "Sort into subfolders by", type: "select", options: [["none", "Nothing"], ["site", "Site (YouTube, TikTok...)"], ["uploader", "Uploader / channel"], ["playlist", "Playlist"], ["date", "Download date (2026-10-26)"]] },
@@ -2189,7 +2191,7 @@ const OPTION_PAGES = [
     { key: "sponsorblock", label: "Cut sponsor segments out of YouTube videos (SponsorBlock)", type: "check" },
   ] },
   { id: "accounts", label: "Accounts", icon: "user16", fields: [
-    { key: "cookies_browser", label: "Borrow logins from", type: "select", options: [["", "Nobody — always logged out"], ["chrome", "Chrome"], ...(WIN ? [] : [["safari", "Safari"]]), ["firefox", "Firefox"], ["brave", "Brave"], ["edge", "Edge"], ["chromium", "Chromium"], ["opera", "Opera"], ["vivaldi", "Vivaldi"]] },
+    { key: "cookies_browser", label: "Borrow logins from", type: "select", options: [["", "Nobody — always logged out"], ["chrome", lockedOnWin("Chrome")], ...(WIN ? [] : [["safari", "Safari"]]), ["firefox", "Firefox"], ["brave", lockedOnWin("Brave")], ["edge", lockedOnWin("Edge")], ["chromium", "Chromium"], ["opera", "Opera"], ["vivaldi", "Vivaldi"]] },
     { key: "cookies_profile", label: "Browser profile", type: "text", placeholder: "default — or e.g. Profile 2",
       help: "Tip: make a separate browser profile signed into a spare account just for downloading, and name it here." },
     { key: "cookies_sites", label: "Only for these sites", type: "sites" },
@@ -2200,7 +2202,7 @@ const OPTION_PAGES = [
         <li>They're only offered to the sites ticked above, and each site only receives its own cookies.</li>
         <li>In “only when refused” mode every download is tried logged out first, so sites only learn who you are when they insist.</li>
         <li>Every download and search that used your login says so (Monitor › details, and a green note on search results).</li>
-        ${WIN ? `<li>On Windows, Firefox logins work best. Chrome, Edge and Brave lock theirs away from other programs, so borrowing them often doesn't work.</li>`
+        ${WIN ? `<li>On Windows, Chrome, Edge and Brave keep their logins locked so that only they can read them, so NooNoo can't borrow them. Sign in to your sites in Firefox and pick Firefox here.</li>`
           : `<li>Chrome, Brave, Edge and friends: macOS asks for your Keychain password in its own window. NooNoo never sees it. <a href="#" data-keychain>What that prompt means</a></li>`}
         <li>NooNoo has no accounts, analytics or telemetry. It only talks to the sites you download from, and to GitHub to check for updates (Options › Behaviour) and fetch the engine.</li>
       </ul></div>` },

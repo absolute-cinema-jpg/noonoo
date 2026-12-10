@@ -142,12 +142,36 @@ def login_label(s):
     return s["cookies_browser"].capitalize() + (" (%s)" % s["cookies_profile"] if s["cookies_profile"].strip() else "")
 
 
+# yt-dlp writes in the system's code page unless told otherwise (cp1252 on most Windows PCs), and the engine reads
+# its output as UTF-8: a "’" in a title or error stopped the reader and lost the whole message.
+YTDLP_UTF8 = ("--encoding", "utf-8")
+
+# On Windows these browsers lock their logins so that only they can read them ("app-bound encryption"), and
+# yt-dlp can't borrow them, whether the browser is open or not. Firefox's logins still can be.
+LOCKED_ON_WINDOWS = ("chrome", "edge", "brave")
+# yt-dlp couldn't read the browser's login: its cookie file was locked (the browser is open), or undecryptable
+COOKIE_READ_RE = re.compile(r"cookie database|decrypt with DPAPI|app.bound|failed to (?:load|decrypt) cookies", re.I)
+
+
+def _locked_on_windows(s):
+    return tools.WINDOWS and s["cookies_browser"] in LOCKED_ON_WINDOWS
+
+
+def _use_firefox(s, host):
+    return ("On Windows, %s keeps its logins locked so that only %s can read them, so NooNoo can't borrow them. "
+            "Sign in to %s in Firefox, then pick Firefox in Tools > Options > Accounts and tick the site there."
+            % (s["cookies_browser"].capitalize(), s["cookies_browser"].capitalize(), host))
+
+
 def _login_hint(s, url):
     host = _host(url).replace("www.", "") or "this site"
     if not s["cookies_browser"]:
         return "%s wants you signed in. Tools > Options > Accounts can lend NooNoo your browser login." % host
+    if _locked_on_windows(s):
+        return "%s wants you signed in. %s" % (host, _use_firefox(s, host))
     if not login_allowed(s, url):
-        return "%s wants you signed in. Allow your login for it in Tools > Options > Accounts." % host
+        return ("%s wants you signed in. %s is picked in Tools > Options > Accounts, but %s isn't ticked under "
+                "\"Only for these sites\"." % (host, login_label(s), host))
     return ""
 
 
@@ -164,7 +188,7 @@ class Searcher:
         self._lock = threading.Lock()
 
     def _once(self, sid, args, s, with_login):
-        cmd = [str(tools.path("yt-dlp")), "-J", "--flat-playlist", "--no-warnings", "--no-colors"]
+        cmd = [str(tools.path("yt-dlp")), *YTDLP_UTF8, "-J", "--flat-playlist", "--no-warnings", "--no-colors"]
         cmd += _net_args(s) + (login_args(s) if with_login else []) + args
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 env=tools.env(), start_new_session=True)
@@ -302,7 +326,7 @@ class Searcher:
     def _details_once(self, sid, urls, kind, s, with_login):
         # size of what a download would actually fetch: best audio for songs, picture + sound for video
         fmt = "ba/b" if kind == "audio" else "bv*[format_id!*=-sr]+ba/b[format_id!*=-sr]/bv*+ba/b"
-        cmd = [str(tools.path("yt-dlp")), "--skip-download", "--no-warnings", "--no-colors", "--ignore-errors", "-f", fmt,
+        cmd = [str(tools.path("yt-dlp")), *YTDLP_UTF8, "--skip-download", "--no-warnings", "--no-colors", "--ignore-errors", "-f", fmt,
                "-O", "%(.{original_url,upload_date,height,filesize_approx,filesize,view_count,album})j"]
         cmd += _net_args(s) + (login_args(s) if with_login else []) + ["--"] + urls
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -1592,6 +1616,12 @@ def _friendly_error(line, s=None, url=""):
     msg = re.sub(r"\s*Use --cookies.*$", "", msg)  # replaced by our own hint below
     msg = re.sub(r"\s*See\s+https://github.com/yt-dlp/yt-dlp/wiki/FAQ\S*.*$", "", msg)
     msg = re.sub(r";?\s*please report this issue on\s.*$", "", msg)   # meant for yt-dlp users, not NooNoo's
+    if s is not None and s["cookies_browser"] and COOKIE_READ_RE.search(msg):
+        host = _host(url).replace("www.", "") or "the site"
+        if _locked_on_windows(s):
+            return "NooNoo couldn't borrow your login from %s. %s" % (s["cookies_browser"].capitalize(), _use_firefox(s, host))
+        return ("NooNoo couldn't read your login from %s. If it's open, close it and press Retry. If that doesn't help, "
+                "check the browser profile in Tools > Options > Accounts." % login_label(s))
     if s is not None and LOGIN_RE.search(msg):
         hint = _login_hint(s, url)
         if re.search(r"not a bot", msg, re.I):   # YouTube checking this connection, not this video
@@ -1873,7 +1903,7 @@ def output_template(s):
 
 def build_args(j, s, with_login=False):
     r = str(s["retries"])
-    a = [str(tools.path("yt-dlp")),
+    a = [str(tools.path("yt-dlp")), *YTDLP_UTF8,
          "--newline", "--progress", "--no-simulate", "--no-colors", "--no-playlist",
          "--progress-template", "download:" + PROG + "%(progress.{status,downloaded_bytes,total_bytes,"
                                                      "total_bytes_estimate,speed,eta,filename,tmpfilename})j",
