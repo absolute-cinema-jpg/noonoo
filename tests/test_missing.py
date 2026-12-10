@@ -1,6 +1,8 @@
 """Songs YouTube hides from logged-out searches are still found, and anything missing is reported."""
+import json
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -105,6 +107,21 @@ class FailureNotification(unittest.TestCase):
         n.assert_called_once()
         self.assertEqual(n.call_args[0][0], "Download failed")
         self.assertIn("Itchycoo Park", n.call_args[0][1])
+
+    def test_finished_download_tells_the_app_where_the_file_is(self):
+        e = engine.Engine()
+        j = engine.Job(url="https://www.youtube.com/watch?v=abc", title="Itchycoo Park")
+        j.log, j._intent, j.proc = [], None, None
+        j.filepath = os.path.join(tempfile.gettempdir(), "Itchycoo Park.mp4")
+        s = settings(sites="")
+        with mock.patch.object(e, "_download", return_value=("ok", "")), \
+             mock.patch.object(e, "_pump"), mock.patch.object(engine, "NOTIFY_VIA_APP", True), \
+             mock.patch("builtins.print") as out:
+            e._run(j, s)
+        line = out.call_args[0][0]
+        self.assertTrue(line.startswith("NOONOO_NOTIFY "), line)
+        msg = json.loads(line[len("NOONOO_NOTIFY "):])
+        self.assertEqual((msg["title"], msg["file"]), ("Download complete", j.filepath))
 
 
 if __name__ == "__main__":

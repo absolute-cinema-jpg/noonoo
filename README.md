@@ -70,7 +70,8 @@ Pick a **Frame rate** next to Quality to conform clips to your project. For audi
 Type where the part starts and ends in **Part** (bottom right of Search), then press **Download** or
 **Download Audio**: `30.5`, `0:30`, `1:02:03` or timecode like `00:00:30:12`. Leave *to* empty for "to the
 end". NooNoo downloads only that stretch. Right-click a result › **Download Part...** takes you to the same
-boxes. Like File name, a part is used for one download, then the boxes empty.
+boxes. Like File name, a part is used for one download, then the boxes empty. The part is named like the
+video, with no timecode added (a second part of the same video in the same folder gets "(2)").
 
 With *Fine-trim after* ticked, NooNoo downloads a couple of seconds either side and the part waits in the
 **Edit** tab (a balloon, a notification and a badge on the tab say so) for you to pick the exact first and last
@@ -111,7 +112,7 @@ The panel at the bottom right sets what **Export** makes:
 - **Save to** and **File name**: these start as the clip's own folder and name, so exporting saves over the
   original. Type another name or pick another folder to keep the original and make a new file. An export in
   a format with another file type (an MP4 exported as ProRes `.mov`) is always a new file, next to the
-  original and named like it. A part of a download trimmed here is named after the video.
+  original and named like it.
 
 Exports run in **Monitor** like downloads, and the finished file appears in the Edit list.
 

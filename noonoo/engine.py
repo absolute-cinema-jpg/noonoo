@@ -891,7 +891,7 @@ class Engine:
         if j.status == "trim" and s["notify_done"]:
             notify("Ready to trim", "%s: double-click it in Monitor to set the exact frames." % j.title)
         elif j.status == "done" and s["notify_done"]:
-            notify("Export complete" if j.source else "Download complete", j.title)
+            notify("Export complete" if j.source else "Download complete", j.title, file=j.filepath)
         elif j.status == "error" and s["notify_done"]:
             notify("Export failed" if j.source else "Download failed", "%s: %s" % (j.title or j.url, j.error))
         self._pump()
@@ -1251,17 +1251,15 @@ class Engine:
         after = max(first + 1, min(len(pts), int(round(j.trim_end * fps))))
         t_in = pts[first] - t0
         t_out = (pts[after] if after < len(pts) else pts[-1] + 1 / fps) - t0
-        # frame times are times in the video. A part trimmed in the Edit tab is named like its video.
-        j._clip_label = "" if j.fine_trim else _clip_label(pts[first], pts[after - 1], fps)
+        # a part is named like its video, with no timecode added
         if j.kind == "audio":   # the sound under those frames only
-            return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"] + j._clip_label)
+            return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"])
         j.log.append("== Keeping frames %d to %d of the part (%d frames)" % (first, after - 1, after - first))
-        return self._convert(j, s, clip=(first, after, t_in, t_out), name=j.filename or info["name"] + j._clip_label)
+        return self._convert(j, s, clip=(first, after, t_in, t_out), name=j.filename or info["name"])
 
     def _cut_audio(self, j, s, info):
         t_in, t_out = j.trim_start, j.trim_end
-        j._clip_label = "" if j.fine_trim else _clip_label(j.clip_offset + t_in, j.clip_offset + t_out)
-        return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"] + j._clip_label)
+        return self._encode_audio(j, s, j.raw_file, t_in, t_out, info["name"])
 
     def _encode_audio(self, j, s, src, t_in, t_out, name, seek=False):
         """The sound from t_in to t_out (seconds from the start of src), encoded once in the chosen audio
@@ -1402,7 +1400,7 @@ class Engine:
         if out.returncode != 0:
             j.log.append(out.stderr.strip()[-500:])
             return "error", "Couldn't write the song's tags: %s" % (out.stderr.strip().splitlines() or ["ffmpeg failed"])[-1]
-        named = os.path.join(work, song_filename(s, tags, os.path.basename(src)) + _clip_suffix(j) + ext)
+        named = os.path.join(work, song_filename(s, tags, os.path.basename(src)) + ext)
         os.replace(dst, named)
         if named != src:
             os.remove(src)
@@ -1637,9 +1635,13 @@ NOTIFY_VIA_APP = False   # set by `python -m noonoo --serve`: NooNoo's window sh
 HW_ENCODER = sys.platform == "darwin"   # H.264 / H.265 on the Mac's media engine (VideoToolbox)
 
 
-def notify(title, text):
+def notify(title, text, file=""):
+    """file: the finished file, which NooNoo.app shows in Finder when the notification is clicked."""
     if NOTIFY_VIA_APP:
-        print("NOONOO_NOTIFY " + json.dumps({"title": title, "text": text[:200]}), flush=True)
+        msg = {"title": title, "text": text[:200]}
+        if file:
+            msg["file"] = os.path.abspath(file)
+        print("NOONOO_NOTIFY " + json.dumps(msg), flush=True)
         return
     if os.name == "nt":   # in a browser on Windows: the page shows how things went
         return
@@ -1881,10 +1883,6 @@ def export_options(spec, s):
                            "to fit a size. Pick H.264 or H.265")
     out["filename"] = custom_filename(s, spec.get("filename"))
     return out
-
-
-def _clip_suffix(j):
-    return getattr(j, "_clip_label", "") if j.is_clip() else ""
 
 
 def _archive(j):
